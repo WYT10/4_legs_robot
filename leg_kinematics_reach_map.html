@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3-DOF Leg Kinematics Verifier + 3D Reach Volume</title>
+  <style>
+    :root {
+      --bg: #0e1117;
+      --panel: #161b22;
+      --panel2: #1f2630;
+      --text: #e6edf3;
+      --muted: #9aa7b2;
+      --line: #30363d;
+      --accent: #58a6ff;
+      --good: #3fb950;
+      --good2: #2ea043;
+      --bad: #f85149;
+      --warn: #d29922;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+
+    main {
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    h1, h2, h3 { margin: 0 0 12px; }
+
+    h1 {
+      font-size: 28px;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      margin-bottom: 24px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 400px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 16px;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.25);
+    }
+
+    .stack { display: grid; gap: 16px; }
+
+    .row {
+      display: grid;
+      grid-template-columns: 110px 1fr 86px;
+      gap: 10px;
+      align-items: center;
+      margin: 8px 0;
+    }
+
+    .row.tight {
+      grid-template-columns: 1fr 1fr 1fr;
+    }
+
+    label {
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    input[type="range"] { width: 100%; }
+
+    input[type="number"], select {
+      width: 100%;
+      background: var(--panel2);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 14px;
+    }
+
+    button {
+      background: var(--accent);
+      color: #06111f;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    button.secondary {
+      background: var(--panel2);
+      color: var(--text);
+      border: 1px solid var(--line);
+    }
+
+    .button-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .outputs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .outputs.four {
+      grid-template-columns: repeat(4, 1fr);
+    }
+
+    .metric {
+      background: var(--panel2);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 10px;
+    }
+
+    .metric small {
+      color: var(--muted);
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .metric strong {
+      font-size: 18px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .canvas-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    canvas {
+      width: 100%;
+      height: 420px;
+      background: #0b0f14;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      display: block;
+    }
+
+    #reachCanvas { height: 500px; }
+    #volumeCanvas { height: 620px; }
+
+    code {
+      background: #0b0f14;
+      border: 1px solid var(--line);
+      padding: 2px 6px;
+      border-radius: 6px;
+    }
+
+    pre {
+      overflow-x: auto;
+      background: #0b0f14;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px;
+      color: #c9d1d9;
+    }
+
+    .status {
+      border-radius: 12px;
+      padding: 10px 12px;
+      background: var(--panel2);
+      border: 1px solid var(--line);
+      font-weight: 650;
+    }
+
+    .status.good { color: var(--good); }
+    .status.bad { color: var(--bad); }
+    .status.warn { color: var(--warn); }
+
+    .note {
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 10px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .swatch {
+      display: inline-block;
+      width: 14px;
+      height: 14px;
+      border-radius: 4px;
+      margin-right: 6px;
+      vertical-align: -2px;
+      border: 1px solid rgba(255,255,255,0.15);
+    }
+
+    @media (max-width: 1050px) {
+      .grid { grid-template-columns: 1fr; }
+      .canvas-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>3-DOF Coxa–Femur–Tibia Kinematics Verifier + 3D Reach Volume</h1>
+    <p class="subtitle">
+      Coordinate convention: coxa origin is <code>(0,0,0)</code>. <code>+x</code> is forward, <code>+y</code> is right, <code>+z</code> is upward.
+      Positive femur/tibia pitch points upward. Positive coxa yaw rotates from <code>+x</code> toward <code>+y</code>. Servo-limited joint range: <code>-90° ≤ θ1, θ2, θ3 ≤ +90°</code>.
+    </p>
+
+    <div class="grid">
+      <section class="stack">
+        <div class="panel">
+          <h2>Link lengths</h2>
+          <div class="row">
+            <label for="Lc">Lc coxa</label>
+            <input id="Lc" type="range" min="0" max="120" step="1" value="75" />
+            <input id="LcNum" type="number" min="0" step="1" value="75" />
+          </div>
+          <div class="row">
+            <label for="Lf">Lf femur</label>
+            <input id="Lf" type="range" min="10" max="200" step="1" value="76" />
+            <input id="LfNum" type="number" min="1" step="1" value="76" />
+          </div>
+          <div class="row">
+            <label for="Lt">Lt tibia</label>
+            <input id="Lt" type="range" min="10" max="220" step="1" value="82" />
+            <input id="LtNum" type="number" min="1" step="1" value="82" />
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>Joint angles → FK</h2>
+          <div class="row">
+            <label for="t1">θ1 yaw</label>
+            <input id="t1" type="range" min="-90" max="90" step="1" value="0" />
+            <input id="t1Num" type="number" min="-90" max="90" step="1" value="0" />
+          </div>
+          <div class="row">
+            <label for="t2">θ2 femur</label>
+            <input id="t2" type="range" min="-90" max="90" step="1" value="-14" />
+            <input id="t2Num" type="number" min="-90" max="90" step="1" value="-14" />
+          </div>
+          <div class="row">
+            <label for="t3">θ3 tibia</label>
+            <input id="t3" type="range" min="-90" max="90" step="1" value="-75" />
+            <input id="t3Num" type="number" min="-90" max="90" step="1" value="-75" />
+          </div>
+
+          <div class="outputs" style="margin-top: 12px;">
+            <div class="metric"><small>FK x</small><strong id="fkx">0</strong></div>
+            <div class="metric"><small>FK y</small><strong id="fky">0</strong></div>
+            <div class="metric"><small>FK z</small><strong id="fkz">0</strong></div>
+          </div>
+
+          <div class="button-row">
+            <button id="copyFK">Copy FK → target XYZ</button>
+            <button class="secondary" id="reset">Reset</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>Target XYZ → IK</h2>
+          <div class="row">
+            <label for="xTarget">x</label>
+            <input id="xTarget" type="range" min="-300" max="300" step="1" value="150" />
+            <input id="xTargetNum" type="number" step="1" value="150" />
+          </div>
+          <div class="row">
+            <label for="yTarget">y</label>
+            <input id="yTarget" type="range" min="-300" max="300" step="1" value="0" />
+            <input id="yTargetNum" type="number" step="1" value="0" />
+          </div>
+          <div class="row">
+            <label for="zTarget">z</label>
+            <input id="zTarget" type="range" min="-250" max="250" step="1" value="-100" />
+            <input id="zTargetNum" type="number" step="1" value="-100" />
+          </div>
+
+          <div class="row">
+            <label for="branch">IK branch</label>
+            <select id="branch">
+              <option value="positive">θ3 positive branch</option>
+              <option value="negative" selected>θ3 negative branch</option>
+            </select>
+            <button id="solveIK">Solve IK</button>
+          </div>
+
+          <div class="outputs" style="margin-top: 12px;">
+            <div class="metric"><small>IK θ1</small><strong id="ikt1">0°</strong></div>
+            <div class="metric"><small>IK θ2</small><strong id="ikt2">0°</strong></div>
+            <div class="metric"><small>IK θ3</small><strong id="ikt3">0°</strong></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>Reach map controls</h2>
+          <div class="row">
+            <label for="mapZ">slice z</label>
+            <input id="mapZ" type="range" min="-180" max="120" step="1" value="-100" />
+            <input id="mapZNum" type="number" step="1" value="-100" />
+          </div>
+          <div class="row">
+            <label for="sampleStep">xy step</label>
+            <input id="sampleStep" type="range" min="4" max="20" step="1" value="8" />
+            <input id="sampleStepNum" type="number" step="1" value="8" />
+          </div>
+          <div class="row">
+            <label for="zMin">z min</label>
+            <input id="zMin" type="range" min="-200" max="100" step="5" value="-160" />
+            <input id="zMinNum" type="number" step="1" value="-160" />
+          </div>
+          <div class="row">
+            <label for="zMax">z max</label>
+            <input id="zMax" type="range" min="-200" max="120" step="5" value="40" />
+            <input id="zMaxNum" type="number" step="1" value="40" />
+          </div>
+          <div class="row">
+            <label for="zStep">z spacing</label>
+            <input id="zStep" type="range" min="5" max="40" step="1" value="20" />
+            <input id="zStepNum" type="number" step="1" value="20" />
+          </div>
+
+          <div class="outputs four" style="margin-top: 12px;">
+            <div class="metric"><small>x range @ y=0</small><strong id="xRange">–</strong></div>
+            <div class="metric"><small>y range @ x=target</small><strong id="yRange">–</strong></div>
+            <div class="metric"><small>valid area @ z</small><strong id="areaPct">–</strong></div>
+            <div class="metric"><small>volume slices</small><strong id="sliceCount">–</strong></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>Round-trip check</h2>
+          <div id="status" class="status">Ready</div>
+          <p class="note">
+            Green = reachable within servo limits. Yellow = geometrically reachable but fails servo limits. Red = unreachable. In the 3D view, the highlighted cyan slice is the currently selected <code>z</code> plane.
+          </p>
+        </div>
+      </section>
+
+      <section class="stack">
+        <div class="canvas-grid">
+          <div class="panel">
+            <h2>Top view: x-y</h2>
+            <canvas id="topCanvas" width="700" height="520"></canvas>
+          </div>
+          <div class="panel">
+            <h2>Side view: radial-z</h2>
+            <canvas id="sideCanvas" width="700" height="520"></canvas>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>Reach map: x-y at selected z</h2>
+          <canvas id="reachCanvas" width="1150" height="620"></canvas>
+          <div class="legend">
+            <span><span class="swatch" style="background:#3fb950"></span>good servo-valid reach</span>
+            <span><span class="swatch" style="background:#d29922"></span>geometrically reachable, servo-limited</span>
+            <span><span class="swatch" style="background:#f85149"></span>unreachable</span>
+            <span><span class="swatch" style="background:#58a6ff"></span>current target</span>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>3D reach volume: stacked x-y slices across z</h2>
+          <canvas id="volumeCanvas" width="1150" height="760"></canvas>
+          <p class="note">
+            This is a lightweight isometric projection, not full WebGL. It is intended for path-planning intuition: look for a thick, green volume where your intended foot trajectories stay far from the boundary.
+          </p>
+        </div>
+
+        <div class="panel">
+          <h2>Equations used</h2>
+          <pre><code>Given angles θ1, θ2, θ3:
+
+r = Lc + Lf cos(θ2) + Lt cos(θ2 + θ3)
+x = r cos(θ1)
+y = r sin(θ1)
+z = Lf sin(θ2) + Lt sin(θ2 + θ3)
+
+Given target x, y, z:
+
+θ1 = atan2(y, x)
+r  = sqrt(x² + y²)
+u  = r - Lc
+v  = z
+D  = (u² + v² - Lf² - Lt²) / (2 Lf Lt)
+θ3 = ±acos(D)
+θ2 = atan2(v, u) - atan2(Lt sin(θ3), Lf + Lt cos(θ3))
+
+Servo-valid only if:
+-90° ≤ θ1 ≤ +90°
+-90° ≤ θ2 ≤ +90°
+-90° ≤ θ3 ≤ +90°</code></pre>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const ids = [
+      "Lc", "Lf", "Lt", "t1", "t2", "t3",
+      "xTarget", "yTarget", "zTarget",
+      "mapZ", "sampleStep", "zMin", "zMax", "zStep"
+    ];
+
+    function $(id) { return document.getElementById(id); }
+    function degToRad(d) { return d * Math.PI / 180; }
+    function radToDeg(r) { return r * 180 / Math.PI; }
+    function fmt(n, digits = 2) { return Number.isFinite(n) ? n.toFixed(digits) : "NaN"; }
+    function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+    function withinServoLimit(rad) { return Math.abs(radToDeg(rad)) <= 90 + 1e-9; }
+    function allWithinServoLimits(t1, t2, t3) {
+      return withinServoLimit(t1) && withinServoLimit(t2) && withinServoLimit(t3);
+    }
+
+    function bindRangeAndNumber(baseId) {
+      const range = $(baseId);
+      const num = $(baseId + "Num");
+      range.addEventListener("input", () => {
+        num.value = range.value;
+        updateAll();
+      });
+      num.addEventListener("input", () => {
+        range.value = num.value;
+        updateAll();
+      });
+    }
+    ids.forEach(bindRangeAndNumber);
+    $("branch").addEventListener("change", updateAll);
+
+    function state() {
+      return {
+        Lc: parseFloat($("LcNum").value),
+        Lf: parseFloat($("LfNum").value),
+        Lt: parseFloat($("LtNum").value),
+        t1: degToRad(parseFloat($("t1Num").value)),
+        t2: degToRad(parseFloat($("t2Num").value)),
+        t3: degToRad(parseFloat($("t3Num").value)),
+        xT: parseFloat($("xTargetNum").value),
+        yT: parseFloat($("yTargetNum").value),
+        zT: parseFloat($("zTargetNum").value),
+        mapZ: parseFloat($("mapZNum").value),
+        sampleStep: parseFloat($("sampleStepNum").value),
+        zMin: parseFloat($("zMinNum").value),
+        zMax: parseFloat($("zMaxNum").value),
+        zStep: parseFloat($("zStepNum").value),
+        branch: $("branch").value
+      };
+    }
+
+    function fk(t1, t2, t3, Lc, Lf, Lt) {
+      const r = Lc + Lf * Math.cos(t2) + Lt * Math.cos(t2 + t3);
+      const x = r * Math.cos(t1);
+      const y = r * Math.sin(t1);
+      const z = Lf * Math.sin(t2) + Lt * Math.sin(t2 + t3);
+      const coxaEnd = { x: Lc * Math.cos(t1), y: Lc * Math.sin(t1), z: 0, r: Lc };
+      const knee = {
+        x: (Lc + Lf * Math.cos(t2)) * Math.cos(t1),
+        y: (Lc + Lf * Math.cos(t2)) * Math.sin(t1),
+        z: Lf * Math.sin(t2),
+        r: Lc + Lf * Math.cos(t2)
+      };
+      const foot = { x, y, z, r };
+      const origin = { x: 0, y: 0, z: 0, r: 0 };
+      return { x, y, z, r, origin, coxaEnd, knee, foot };
+    }
+
+    function ik(x, y, z, Lc, Lf, Lt, branch) {
+      const t1 = Math.atan2(y, x);
+      const r = Math.hypot(x, y);
+      const u = r - Lc;
+      const v = z;
+      const d = Math.hypot(u, v);
+      const DRaw = (u*u + v*v - Lf*Lf - Lt*Lt) / (2 * Lf * Lt);
+      const reachable = DRaw >= -1 && DRaw <= 1;
+      const D = clamp(DRaw, -1, 1);
+      let t3 = Math.acos(D);
+      if (branch === "negative") t3 = -t3;
+      const t2 = Math.atan2(v, u) - Math.atan2(
+        Lt * Math.sin(t3),
+        Lf + Lt * Math.cos(t3)
+      );
+      return { t1, t2, t3, reachable, DRaw, D, r, u, v, d };
+    }
+
+    function evaluatePoint(x, y, z, s) {
+      const sol = ik(x, y, z, s.Lc, s.Lf, s.Lt, s.branch);
+      if (!sol.reachable) {
+        return { kind: 0, score: 0, sol };
+      }
+      const servoOk = allWithinServoLimits(sol.t1, sol.t2, sol.t3);
+      if (!servoOk) {
+        return { kind: 1, score: 0.1, sol };
+      }
+      const margins = [sol.t1, sol.t2, sol.t3].map(a => 90 - Math.abs(radToDeg(a)));
+      const minServoMargin = Math.max(0, Math.min(...margins));
+      const singularityMargin = Math.sqrt(Math.max(0, 1 - sol.D * sol.D));
+      const score = clamp(0.25 + 0.55 * (minServoMargin / 90) + 0.20 * singularityMargin, 0, 1);
+      return { kind: 2, score, sol };
+    }
+
+    function setTarget(x, y, z) {
+      $("xTargetNum").value = fmt(x, 0);
+      $("yTargetNum").value = fmt(y, 0);
+      $("zTargetNum").value = fmt(z, 0);
+      $("xTarget").value = x;
+      $("yTarget").value = y;
+      $("zTarget").value = z;
+    }
+
+    function setAngles(t1, t2, t3) {
+      const d1 = fmt(radToDeg(t1), 0);
+      const d2 = fmt(radToDeg(t2), 0);
+      const d3 = fmt(radToDeg(t3), 0);
+      $("t1Num").value = d1;
+      $("t2Num").value = d2;
+      $("t3Num").value = d3;
+      $("t1").value = d1;
+      $("t2").value = d2;
+      $("t3").value = d3;
+    }
+
+    $("copyFK").addEventListener("click", () => {
+      const s = state();
+      const f = fk(s.t1, s.t2, s.t3, s.Lc, s.Lf, s.Lt);
+      setTarget(f.x, f.y, f.z);
+      updateAll();
+    });
+
+    $("solveIK").addEventListener("click", () => {
+      const s = state();
+      const sol = ik(s.xT, s.yT, s.zT, s.Lc, s.Lf, s.Lt, s.branch);
+      setAngles(sol.t1, sol.t2, sol.t3);
+      updateAll();
+    });
+
+    $("reset").addEventListener("click", () => {
+      const defaults = {
+        Lc: 75, Lf: 76, Lt: 82,
+        t1: 0, t2: -14, t3: -75,
+        xTarget: 150, yTarget: 0, zTarget: -100,
+        mapZ: -100, sampleStep: 8, zMin: -160, zMax: 40, zStep: 20
+      };
+      for (const [k, v] of Object.entries(defaults)) {
+        $(k).value = v;
+        $(k + "Num").value = v;
+      }
+      $("branch").value = "negative";
+      updateAll();
+    });
+
+    function drawAxes(ctx, cx, cy, labels) {
+      ctx.save();
+      ctx.strokeStyle = "#30363d";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, cy);
+      ctx.lineTo(ctx.canvas.width, cy);
+      ctx.moveTo(cx, 0);
+      ctx.lineTo(cx, ctx.canvas.height);
+      ctx.stroke();
+      ctx.fillStyle = "#9aa7b2";
+      ctx.font = "14px system-ui";
+      ctx.fillText(labels.xPlus, ctx.canvas.width - 90, cy - 10);
+      ctx.fillText(labels.yPlus, cx + 10, 22);
+      ctx.fillText("0", cx + 6, cy - 6);
+      ctx.restore();
+    }
+
+    function drawPoint(ctx, x, y, label, color) {
+      ctx.save();
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x, y, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = "13px system-ui";
+      ctx.fillText(label, x + 8, y - 8);
+      ctx.restore();
+    }
+
+    function drawSegment(ctx, a, b, color, width = 5) {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function topScreen(p, cx, cy, scale) {
+      return { x: cx + p.y * scale, y: cy - p.x * scale };
+    }
+
+    function sideScreen(p, cx, cy, scale) {
+      return { x: cx + p.r * scale, y: cy - p.z * scale };
+    }
+
+    function drawTop(fkData, target) {
+      const canvas = $("topCanvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const maxLen = Math.max(250, Math.abs(target.x), Math.abs(target.y), fkData.r) + 40;
+      const scale = Math.min(canvas.width, canvas.height) / (2.25 * maxLen);
+      const cx = canvas.width / 2;
+      const cy = canvas.height / 2;
+      drawAxes(ctx, cx, cy, { xPlus: "+y right", yPlus: "+x forward" });
+      const O = topScreen(fkData.origin, cx, cy, scale);
+      const C = topScreen(fkData.coxaEnd, cx, cy, scale);
+      const K = topScreen(fkData.knee, cx, cy, scale);
+      const F = topScreen(fkData.foot, cx, cy, scale);
+      const T = topScreen({ x: target.x, y: target.y }, cx, cy, scale);
+      drawSegment(ctx, O, C, "#d29922", 7);
+      drawSegment(ctx, C, K, "#58a6ff", 5);
+      drawSegment(ctx, K, F, "#3fb950", 5);
+      drawPoint(ctx, O.x, O.y, "coxa origin", "#ffffff");
+      drawPoint(ctx, C.x, C.y, "coxa end", "#d29922");
+      drawPoint(ctx, K.x, K.y, "knee", "#58a6ff");
+      drawPoint(ctx, F.x, F.y, "FK foot", "#3fb950");
+      drawPoint(ctx, T.x, T.y, "target", "#f85149");
+    }
+
+    function drawSide(fkData, target) {
+      const canvas = $("sideCanvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const targetR = Math.hypot(target.x, target.y);
+      const maxR = Math.max(250, targetR, fkData.r) + 40;
+      const maxZ = Math.max(160, Math.abs(target.z), Math.abs(fkData.z)) + 40;
+      const scale = Math.min(canvas.width / (1.3 * maxR), canvas.height / (2.2 * maxZ));
+      const cx = 60;
+      const cy = canvas.height / 2;
+      drawAxes(ctx, cx, cy, { xPlus: "+radial", yPlus: "+z up" });
+      const O = sideScreen(fkData.origin, cx, cy, scale);
+      const C = sideScreen(fkData.coxaEnd, cx, cy, scale);
+      const K = sideScreen(fkData.knee, cx, cy, scale);
+      const F = sideScreen(fkData.foot, cx, cy, scale);
+      const T = sideScreen({ r: targetR, z: target.z }, cx, cy, scale);
+      drawSegment(ctx, O, C, "#d29922", 7);
+      drawSegment(ctx, C, K, "#58a6ff", 5);
+      drawSegment(ctx, K, F, "#3fb950", 5);
+      drawPoint(ctx, O.x, O.y, "coxa origin", "#ffffff");
+      drawPoint(ctx, C.x, C.y, "coxa end", "#d29922");
+      drawPoint(ctx, K.x, K.y, "knee", "#58a6ff");
+      drawPoint(ctx, F.x, F.y, "FK foot", "#3fb950");
+      drawPoint(ctx, T.x, T.y, "target", "#f85149");
+    }
+
+    function computeBounds(s) {
+      const maxR = s.Lc + s.Lf + s.Lt + 10;
+      return { xMin: -maxR, xMax: maxR, yMin: -maxR, yMax: maxR };
+    }
+
+    function colorForEval(ev, alpha=1) {
+      if (ev.kind === 0) return `rgba(248,81,73,${alpha})`;
+      if (ev.kind === 1) return `rgba(210,153,34,${alpha})`;
+      const g = Math.floor(120 + 90 * ev.score);
+      return `rgba(63,${g},80,${alpha})`;
+    }
+
+    function computeSliceStats(s, z) {
+      const step = Math.max(2, s.sampleStep);
+      const b = computeBounds(s);
+      let total = 0, valid = 0;
+      let xMinGood = Infinity, xMaxGood = -Infinity;
+      let yMinGood = Infinity, yMaxGood = -Infinity;
+
+      for (let x = b.xMin; x <= b.xMax; x += step) {
+        const ev = evaluatePoint(x, 0, z, s);
+        if (ev.kind === 2) {
+          xMinGood = Math.min(xMinGood, x);
+          xMaxGood = Math.max(xMaxGood, x);
+        }
+      }
+
+      for (let y = b.yMin; y <= b.yMax; y += step) {
+        const ev = evaluatePoint(s.xT, y, z, s);
+        if (ev.kind === 2) {
+          yMinGood = Math.min(yMinGood, y);
+          yMaxGood = Math.max(yMaxGood, y);
+        }
+      }
+
+      for (let x = b.xMin; x <= b.xMax; x += step) {
+        for (let y = b.yMin; y <= b.yMax; y += step) {
+          total++;
+          if (evaluatePoint(x, y, z, s).kind === 2) valid++;
+        }
+      }
+
+      return {
+        xMinGood, xMaxGood, yMinGood, yMaxGood,
+        areaPct: total ? 100 * valid / total : 0
+      };
+    }
+
+    function drawReachMap(s) {
+      const canvas = $("reachCanvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const b = computeBounds(s);
+      const pad = 42;
+      const spanX = b.xMax - b.xMin;
+      const spanY = b.yMax - b.yMin;
+      const scale = Math.min((canvas.width - 2*pad) / spanY, (canvas.height - 2*pad) / spanX);
+      const cx = canvas.width / 2;
+      const cy = canvas.height / 2;
+      const step = Math.max(2, s.sampleStep);
+
+      function mapXY(x,y) {
+        return { sx: cx + y*scale, sy: cy - x*scale };
+      }
+
+      ctx.fillStyle = "#0b0f14";
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+
+      for (let x = b.xMin; x <= b.xMax; x += step) {
+        for (let y = b.yMin; y <= b.yMax; y += step) {
+          const ev = evaluatePoint(x, y, s.mapZ, s);
+          const p = mapXY(x, y);
+          ctx.fillStyle = colorForEval(ev, 0.78);
+          ctx.fillRect(p.sx - step*scale/2, p.sy - step*scale/2, step*scale + 0.7, step*scale + 0.7);
+        }
+      }
+
+      ctx.save();
+      ctx.strokeStyle = "#30363d";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(0, cy); ctx.lineTo(canvas.width, cy);
+      ctx.moveTo(cx, 0); ctx.lineTo(cx, canvas.height);
+      ctx.stroke();
+      ctx.fillStyle = "#9aa7b2";
+      ctx.font = "14px system-ui";
+      ctx.fillText("+y right", canvas.width - 90, cy - 8);
+      ctx.fillText("+x forward", cx + 10, 22);
+      ctx.fillText(`slice z = ${fmt(s.mapZ, 1)}`, 14, 20);
+      ctx.restore();
+
+      const T = mapXY(s.xT, s.yT);
+      ctx.strokeStyle = "#58a6ff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(T.sx, T.sy, 7, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = "#58a6ff";
+      ctx.beginPath();
+      ctx.arc(T.sx, T.sy, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillText("target", T.sx + 10, T.sy - 10);
+
+      const stats = computeSliceStats(s, s.mapZ);
+      $("xRange").textContent = Number.isFinite(stats.xMinGood) ? `${fmt(stats.xMinGood,0)}..${fmt(stats.xMaxGood,0)}` : "none";
+      $("yRange").textContent = Number.isFinite(stats.yMinGood) ? `${fmt(stats.yMinGood,0)}..${fmt(stats.yMaxGood,0)}` : "none";
+      $("areaPct").textContent = `${fmt(stats.areaPct,1)}%`;
+    }
+
+    function isoProject(x, y, z, centerX, centerY, scaleXY, scaleZ) {
+      return {
+        x: centerX + (y - x) * 0.62 * scaleXY,
+        y: centerY - (x + y) * 0.28 * scaleXY - z * scaleZ
+      };
+    }
+
+    function drawVolume(s) {
+      const canvas = $("volumeCanvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "#0b0f14";
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+
+      const b = computeBounds(s);
+      const xyStep = Math.max(4, s.sampleStep * 1.25);
+      const zStep = Math.max(4, s.zStep);
+      const z0 = Math.min(s.zMin, s.zMax);
+      const z1 = Math.max(s.zMin, s.zMax);
+      const slices = [];
+      for (let z = z0; z <= z1 + 0.001; z += zStep) slices.push(z);
+      $("sliceCount").textContent = String(slices.length);
+
+      const maxR = Math.max(Math.abs(b.xMin), Math.abs(b.xMax), Math.abs(b.yMin), Math.abs(b.yMax));
+      const zAbs = Math.max(Math.abs(z0), Math.abs(z1), Math.abs(s.mapZ), Math.abs(s.zT));
+      const scaleXY = Math.min(canvas.width / (maxR * 3.1), canvas.height / (maxR * 1.65 + zAbs * 1.2));
+      const scaleZ = scaleXY * 0.95;
+      const cx = canvas.width * 0.52;
+      const cy = canvas.height * 0.72;
+
+      function drawIsoAxes() {
+        const O = isoProject(0,0,0,cx,cy,scaleXY,scaleZ);
+        const X = isoProject(120,0,0,cx,cy,scaleXY,scaleZ);
+        const Y = isoProject(0,120,0,cx,cy,scaleXY,scaleZ);
+        const Z = isoProject(0,0,120,cx,cy,scaleXY,scaleZ);
+        drawSegment(ctx, O, X, "#3fb950", 2);
+        drawSegment(ctx, O, Y, "#58a6ff", 2);
+        drawSegment(ctx, O, Z, "#d29922", 2);
+        ctx.fillStyle = "#9aa7b2";
+        ctx.font = "14px system-ui";
+        ctx.fillText("+x forward", X.x + 6, X.y);
+        ctx.fillText("+y right", Y.x + 6, Y.y);
+        ctx.fillText("+z up", Z.x + 6, Z.y);
+      }
+
+      drawIsoAxes();
+
+      for (const z of slices) {
+        const isCurrent = Math.abs(z - s.mapZ) < zStep * 0.51;
+        for (let x = b.xMin; x <= b.xMax; x += xyStep) {
+          for (let y = b.yMin; y <= b.yMax; y += xyStep) {
+            const ev = evaluatePoint(x, y, z, s);
+            if (ev.kind === 0) continue;
+            const p = isoProject(x, y, z, cx, cy, scaleXY, scaleZ);
+            const w = xyStep * scaleXY * 0.50;
+            const h = xyStep * scaleXY * 0.24;
+            if (isCurrent && ev.kind === 2) {
+              ctx.fillStyle = `rgba(88,166,255,0.85)`;
+            } else if (isCurrent && ev.kind === 1) {
+              ctx.fillStyle = `rgba(88,166,255,0.45)`;
+            } else {
+              ctx.fillStyle = colorForEval(ev, ev.kind === 2 ? 0.35 + 0.30 * ev.score : 0.25);
+            }
+            ctx.beginPath();
+            ctx.ellipse(p.x, p.y, w, h, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
+      const targetP = isoProject(s.xT, s.yT, s.zT, cx, cy, scaleXY, scaleZ);
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(targetP.x, targetP.y, 6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = "#58a6ff";
+      ctx.beginPath();
+      ctx.arc(targetP.x, targetP.y, 3.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#c9d1d9";
+      ctx.fillText(`target (${fmt(s.xT,0)}, ${fmt(s.yT,0)}, ${fmt(s.zT,0)})`, targetP.x + 10, targetP.y - 10);
+
+      const slicePlaneA = isoProject(b.xMin, b.yMin, s.mapZ, cx, cy, scaleXY, scaleZ);
+      const slicePlaneB = isoProject(b.xMax, b.yMin, s.mapZ, cx, cy, scaleXY, scaleZ);
+      const slicePlaneC = isoProject(b.xMax, b.yMax, s.mapZ, cx, cy, scaleXY, scaleZ);
+      const slicePlaneD = isoProject(b.xMin, b.yMax, s.mapZ, cx, cy, scaleXY, scaleZ);
+      ctx.strokeStyle = "rgba(88,166,255,0.55)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(slicePlaneA.x, slicePlaneA.y);
+      ctx.lineTo(slicePlaneB.x, slicePlaneB.y);
+      ctx.lineTo(slicePlaneC.x, slicePlaneC.y);
+      ctx.lineTo(slicePlaneD.x, slicePlaneD.y);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.fillStyle = "#9aa7b2";
+      ctx.fillText(`highlighted slice z = ${fmt(s.mapZ, 1)}`, 16, 20);
+    }
+
+    function updateAll() {
+      const s = state();
+      if (s.zMin > s.zMax) {
+        $("zMin").value = s.zMax;
+        $("zMinNum").value = s.zMax;
+        s.zMin = s.zMax;
+      }
+      const f = fk(s.t1, s.t2, s.t3, s.Lc, s.Lf, s.Lt);
+      $("fkx").textContent = fmt(f.x);
+      $("fky").textContent = fmt(f.y);
+      $("fkz").textContent = fmt(f.z);
+      const sol = ik(s.xT, s.yT, s.zT, s.Lc, s.Lf, s.Lt, s.branch);
+      $("ikt1").textContent = fmt(radToDeg(sol.t1), 2) + "°";
+      $("ikt2").textContent = fmt(radToDeg(sol.t2), 2) + "°";
+      $("ikt3").textContent = fmt(radToDeg(sol.t3), 2) + "°";
+      const fFromIK = fk(sol.t1, sol.t2, sol.t3, s.Lc, s.Lf, s.Lt);
+      const err = Math.hypot(fFromIK.x - s.xT, fFromIK.y - s.yT, fFromIK.z - s.zT);
+      const servoReachable = allWithinServoLimits(sol.t1, sol.t2, sol.t3);
+      const status = $("status");
+      status.className = "status";
+      if (!sol.reachable) {
+        status.classList.add("bad");
+        status.textContent = `Target unreachable. D=${fmt(sol.DRaw, 3)} must be between -1 and 1. Distance from femur joint is ${fmt(sol.d)}.`;
+      } else if (!servoReachable) {
+        status.classList.add("bad");
+        status.textContent = `Geometrically reachable, but violates servo range [-90°, +90°]. IK result: θ1=${fmt(radToDeg(sol.t1), 2)}°, θ2=${fmt(radToDeg(sol.t2), 2)}°, θ3=${fmt(radToDeg(sol.t3), 2)}°.`;
+      } else if (err < 1e-6) {
+        status.classList.add("good");
+        status.textContent = `Reachable within servo limits. IK→FK target error ≈ ${fmt(err, 8)}.`;
+      } else {
+        status.classList.add("warn");
+        status.textContent = `Reachable, but numerical/display error ≈ ${fmt(err, 6)}.`;
+      }
+      drawTop(f, { x: s.xT, y: s.yT, z: s.zT });
+      drawSide(f, { x: s.xT, y: s.yT, z: s.zT });
+      drawReachMap(s);
+      drawVolume(s);
+    }
+
+    updateAll();
+  </script>
+</body>
+</html>

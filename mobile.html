@@ -1,0 +1,591 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Pico Robot Controller</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: #0c1116;
+      color: #eef4f8;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      touch-action: none;
+      user-select: none;
+    }
+    body {
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+    button, input, select {
+      font: inherit;
+    }
+    button {
+      min-height: 40px;
+      border: 0;
+      border-radius: 8px;
+      background: #4aa3ff;
+      color: #06101a;
+      font-weight: 700;
+    }
+    button.secondary {
+      background: #22303b;
+      color: #e8f0f6;
+      border: 1px solid #344653;
+    }
+    button.active {
+      background: #76d672;
+      color: #06110a;
+    }
+    select, input {
+      min-height: 38px;
+      border-radius: 8px;
+      border: 1px solid #344653;
+      background: #111922;
+      color: #eef4f8;
+      padding: 7px 9px;
+      width: 100%;
+    }
+    label {
+      display: grid;
+      gap: 5px;
+      color: #aab7c2;
+      font-size: 12px;
+    }
+    .app {
+      height: 100%;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      gap: 8px;
+      padding: 10px;
+    }
+    .topbar {
+      display: grid;
+      grid-template-columns: 1fr 110px 110px 120px 90px;
+      gap: 8px;
+      align-items: end;
+    }
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .stage {
+      min-height: 0;
+      display: grid;
+    }
+    .mode {
+      min-height: 0;
+    }
+    .hidden {
+      display: none;
+    }
+    .drive-layout {
+      height: 100%;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: minmax(180px, 1fr) minmax(260px, 1.5fr) minmax(180px, 1fr);
+      gap: 10px;
+      align-items: stretch;
+    }
+    .panel {
+      background: #151f28;
+      border: 1px solid #2b3b49;
+      border-radius: 8px;
+      padding: 10px;
+      min-height: 0;
+      display: grid;
+      gap: 8px;
+    }
+    .stick-panel {
+      justify-items: center;
+      align-content: center;
+    }
+    .panel-title {
+      color: #c8d3dc;
+      font-weight: 700;
+      text-align: center;
+    }
+    .joystick {
+      position: relative;
+      width: min(31vw, 42vh, 240px);
+      height: min(31vw, 42vh, 240px);
+      border-radius: 50%;
+      border: 2px solid #3a4d5c;
+      background:
+        linear-gradient(90deg, transparent 49%, #293743 49%, #293743 51%, transparent 51%),
+        linear-gradient(0deg, transparent 49%, #293743 49%, #293743 51%, transparent 51%),
+        radial-gradient(circle at center, #16222c 0, #111922 70%);
+      touch-action: none;
+      user-select: none;
+    }
+    .stick {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 58px;
+      height: 58px;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background: #4aa3ff;
+      border: 2px solid rgba(255,255,255,0.35);
+      box-shadow: 0 8px 18px rgba(0,0,0,0.42);
+      pointer-events: none;
+    }
+    .readout {
+      min-height: 22px;
+      color: #b7c4cf;
+      font-variant-numeric: tabular-nums;
+      text-align: center;
+      font-size: 13px;
+    }
+    .camera {
+      min-height: 0;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+    }
+    .camera-box {
+      min-height: 0;
+      border-radius: 8px;
+      border: 1px solid #354756;
+      background:
+        linear-gradient(135deg, rgba(74,163,255,0.12), transparent 45%),
+        #081017;
+      display: grid;
+      place-items: center;
+      color: #8fa1af;
+      text-align: center;
+      padding: 12px;
+    }
+    .camera-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: none;
+    }
+    .command-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+    }
+    .debug-layout {
+      height: 100%;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1.1fr 1fr;
+      gap: 10px;
+    }
+    .grid2, .grid3 {
+      display: grid;
+      gap: 8px;
+    }
+    .grid2 { grid-template-columns: 1fr 1fr; }
+    .grid3 { grid-template-columns: 1fr 1fr 1fr; }
+    .servo-row {
+      display: grid;
+      grid-template-columns: 62px 1fr 78px 64px;
+      gap: 8px;
+      align-items: end;
+    }
+    .servo-row span {
+      color: #aab7c2;
+      padding-bottom: 10px;
+      font-size: 13px;
+    }
+    .log {
+      max-height: 82px;
+      overflow: auto;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      margin: 0;
+      border-radius: 8px;
+      border: 1px solid #273845;
+      background: #080e14;
+      color: #cbd7df;
+      padding: 8px;
+      font-size: 12px;
+    }
+    .leg-info {
+      border-radius: 8px;
+      border: 1px solid #2f4150;
+      background: #101821;
+      color: #cbd7df;
+      padding: 8px;
+      font-size: 12px;
+      min-height: 42px;
+    }
+    @media (orientation: portrait) {
+      .app::before {
+        content: "Rotate phone to landscape for joystick control.";
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: #0c1116;
+        color: #eef4f8;
+        text-align: center;
+        font-size: 22px;
+        font-weight: 700;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <label>Leg
+        <select id="leg"></select>
+      </label>
+      <button onclick="home()">Home</button>
+      <button class="secondary" onclick="status()">Status</button>
+      <div class="tabs">
+        <button id="driveTab" class="active" onclick="setMode('drive')">Drive</button>
+        <button id="debugTab" class="secondary" onclick="setMode('debug')">Debug</button>
+      </div>
+      <button class="secondary" onclick="stopJoystick()">Stop</button>
+    </header>
+
+    <section class="stage">
+      <div id="driveMode" class="mode drive-layout">
+        <div class="panel stick-panel">
+          <div class="panel-title">Move</div>
+          <div id="moveJoy" class="joystick"><div id="moveStick" class="stick"></div></div>
+          <div id="moveReadout" class="readout">velocity 0.00 / strafe 0.00</div>
+        </div>
+
+        <div class="panel camera">
+          <div class="panel-title">Live Camera</div>
+          <div class="camera-box">
+            <img id="cameraFeed" alt="live camera">
+            <div id="cameraPlaceholder">Camera feed placeholder<br>later: stream/image goes here</div>
+          </div>
+          <div class="command-row">
+            <button class="secondary" onclick="setPreset('slow')">Slow</button>
+            <button onclick="setPreset('normal')">Normal</button>
+            <button class="secondary" onclick="setPreset('fast')">Fast</button>
+          </div>
+        </div>
+
+        <div class="panel stick-panel">
+          <div class="panel-title">Body</div>
+          <div id="bodyJoy" class="joystick"><div id="bodyStick" class="stick"></div></div>
+          <div id="bodyReadout" class="readout">height 0.00 / turn 0.00</div>
+        </div>
+      </div>
+
+      <div id="debugMode" class="mode debug-layout hidden">
+        <div class="panel">
+          <div id="legInfo" class="leg-info">Leg config loading...</div>
+          <div class="grid3">
+            <label>X <input id="x" type="number" value="150" step="1"></label>
+            <label>Y <input id="y" type="number" value="0" step="1"></label>
+            <label>Z <input id="z" type="number" value="-100" step="1"></label>
+          </div>
+          <div class="grid2">
+            <label>Steps <input id="steps" type="number" value="20" min="1" step="1"></label>
+            <label>Delay ms <input id="delay" type="number" value="30" min="0" step="1"></label>
+          </div>
+          <div class="grid2">
+            <button onclick="moveLine()">Line Move</button>
+            <button class="secondary" onclick="stand()">Stand</button>
+            <button class="secondary" onclick="checkIk()">Check IK</button>
+            <button class="secondary" onclick="home()">Home</button>
+          </div>
+          <div class="grid3">
+            <button class="secondary" onclick="nudge('x', 10)">X +</button>
+            <button class="secondary" onclick="nudge('y', 10)">Y +</button>
+            <button class="secondary" onclick="nudge('z', 10)">Z +</button>
+            <button class="secondary" onclick="nudge('x', -10)">X -</button>
+            <button class="secondary" onclick="nudge('y', -10)">Y -</button>
+            <button class="secondary" onclick="nudge('z', -10)">Z -</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="servo-row">
+            <span>Coxa</span>
+            <input id="s0" type="range" min="-90" max="90" value="0" step="1" oninput="syncServo(0)">
+            <input id="s0n" type="number" min="-90" max="90" value="0" step="1" oninput="syncServoNumber(0)">
+            <button onclick="setServo(0)">Set</button>
+          </div>
+          <div class="servo-row">
+            <span>Femur</span>
+            <input id="s1" type="range" min="-90" max="90" value="0" step="1" oninput="syncServo(1)">
+            <input id="s1n" type="number" min="-90" max="90" value="0" step="1" oninput="syncServoNumber(1)">
+            <button onclick="setServo(1)">Set</button>
+          </div>
+          <div class="servo-row">
+            <span>Tibia</span>
+            <input id="s2" type="range" min="-90" max="90" value="0" step="1" oninput="syncServo(2)">
+            <input id="s2n" type="number" min="-90" max="90" value="0" step="1" oninput="syncServoNumber(2)">
+            <button onclick="setServo(2)">Set</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <pre id="log" class="log">Ready</pre>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const joystickState = { move_x: 0, move_y: 0, body_z: 0, turn: 0 };
+    const sticks = {};
+    let robotConfigs = {};
+    let lastJoystickSend = 0;
+    let speedScale = 1;
+
+    function setMode(mode) {
+      const drive = mode === "drive";
+      $("driveMode").classList.toggle("hidden", !drive);
+      $("debugMode").classList.toggle("hidden", drive);
+      $("driveTab").className = drive ? "active" : "secondary";
+      $("debugTab").className = drive ? "secondary" : "active";
+    }
+
+    function setPreset(name) {
+      speedScale = name === "slow" ? 0.45 : name === "fast" ? 1 : 0.7;
+      log({ ok: true, preset: name, speed_scale: speedScale });
+      sendJoystick(true);
+    }
+
+    function legName() {
+      return $("leg").value;
+    }
+
+    function renderLegInfo() {
+      const name = legName();
+      const cfg = robotConfigs[name];
+      if (!cfg) return;
+
+      $("legInfo").textContent =
+        `${name} | ch ${cfg.channels.join(", ")} | mount ${cfg.mount_yaw_degrees} deg | ` +
+        `Lc/Lf/Lt ${cfg.geometry.coxa}/${cfg.geometry.femur}/${cfg.geometry.tibia} | ` +
+        `stand ${cfg.stand_xyz.join(", ")}`;
+
+      $("x").value = cfg.stand_xyz[0];
+      $("y").value = cfg.stand_xyz[1];
+      $("z").value = cfg.stand_xyz[2];
+    }
+
+    function qs(extra) {
+      const params = new URLSearchParams(extra || {});
+      params.set("leg", legName());
+      return params.toString();
+    }
+
+    function log(data) {
+      $("log").textContent = typeof data === "string" ? data : JSON.stringify(data, null, 2);
+    }
+
+    async function api(path, params) {
+      const response = await fetch(path + "?" + qs(params));
+      const data = await response.json();
+      log(data);
+      if (!data.ok) throw new Error(data.error || "request failed");
+      return data;
+    }
+
+    async function status() {
+      const data = await api("/api/status");
+      const legSelect = $("leg");
+      if (!legSelect.options.length) {
+        data.legs.forEach((name) => {
+          const option = document.createElement("option");
+          option.value = name;
+          option.textContent = name;
+          legSelect.appendChild(option);
+        });
+      }
+      robotConfigs = data.configs || {};
+      legSelect.value = data.debug_leg;
+      renderLegInfo();
+    }
+
+    $("leg").addEventListener("change", renderLegInfo);
+
+    async function home() {
+      await api("/api/home", {
+        steps: $("steps").value,
+        delay: $("delay").value
+      });
+    }
+
+    async function stand() {
+      await api("/api/stand", {
+        steps: $("steps").value,
+        delay: $("delay").value
+      });
+    }
+
+    async function checkIk() {
+      await api("/api/ik", {
+        x: $("x").value,
+        y: $("y").value,
+        z: $("z").value
+      });
+    }
+
+    async function moveLine() {
+      await api("/api/move", {
+        x: $("x").value,
+        y: $("y").value,
+        z: $("z").value,
+        line: 1,
+        steps: $("steps").value,
+        delay: $("delay").value
+      });
+    }
+
+    async function nudge(axis, amount) {
+      const input = $(axis);
+      input.value = Number(input.value) + amount;
+      await moveLine();
+    }
+
+    function syncServo(index) {
+      $("s" + index + "n").value = $("s" + index).value;
+    }
+
+    function syncServoNumber(index) {
+      $("s" + index).value = $("s" + index + "n").value;
+    }
+
+    async function setServo(index) {
+      await api("/api/servo", {
+        index,
+        deg: $("s" + index + "n").value
+      });
+    }
+
+    function setStick(stick, x, y) {
+      stick.style.transform = `translate(calc(-50% + ${x}px), calc(-50% + ${y}px))`;
+    }
+
+    function updateJoystickText() {
+      $("moveReadout").textContent =
+        `velocity ${(joystickState.move_y * speedScale).toFixed(2)} / strafe ${(joystickState.move_x * speedScale).toFixed(2)}`;
+      $("bodyReadout").textContent =
+        `height ${joystickState.body_z.toFixed(2)} / turn ${joystickState.turn.toFixed(2)}`;
+    }
+
+    async function sendJoystick(force) {
+      const now = Date.now();
+      if (!force && now - lastJoystickSend < 100) return;
+      lastJoystickSend = now;
+      updateJoystickText();
+      await api("/api/joystick", {
+        move_x: Number((joystickState.move_x * speedScale).toFixed(2)),
+        move_y: Number((joystickState.move_y * speedScale).toFixed(2)),
+        body_z: joystickState.body_z,
+        turn: joystickState.turn
+      });
+    }
+
+    function resetJoystick(which, send) {
+      if (which === "move" || which === "all") {
+        joystickState.move_x = 0;
+        joystickState.move_y = 0;
+        setStick($("moveStick"), 0, 0);
+      }
+      if (which === "body" || which === "all") {
+        joystickState.body_z = 0;
+        joystickState.turn = 0;
+        setStick($("bodyStick"), 0, 0);
+      }
+      updateJoystickText();
+      if (send) sendJoystick(true);
+    }
+
+    function stopJoystick() {
+      resetJoystick("all", true);
+    }
+
+    function bindJoystick(name, padId, stickId, callback) {
+      const pad = $(padId);
+      const stick = $(stickId);
+      sticks[name] = { active: false, pointerId: null };
+
+      function apply(event) {
+        const rect = pad.getBoundingClientRect();
+        const radius = rect.width / 2;
+        const cx = rect.left + radius;
+        const cy = rect.top + radius;
+        let dx = event.clientX - cx;
+        let dy = event.clientY - cy;
+        const mag = Math.hypot(dx, dy);
+        if (mag > radius) {
+          dx = dx / mag * radius;
+          dy = dy / mag * radius;
+        }
+        setStick(stick, dx, dy);
+        callback(
+          Number((dx / radius).toFixed(2)),
+          Number((-dy / radius).toFixed(2))
+        );
+      }
+
+      function finish(event) {
+        const state = sticks[name];
+        if (state.pointerId !== null && event && event.pointerId !== state.pointerId) return;
+        if (state.pointerId !== null) {
+          try { pad.releasePointerCapture(state.pointerId); } catch (_) {}
+        }
+        state.active = false;
+        state.pointerId = null;
+        resetJoystick(name, true);
+      }
+
+      pad.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        const state = sticks[name];
+        state.active = true;
+        state.pointerId = event.pointerId;
+        pad.setPointerCapture(event.pointerId);
+        apply(event);
+      });
+
+      pad.addEventListener("pointermove", (event) => {
+        const state = sticks[name];
+        if (!state.active || event.pointerId !== state.pointerId) return;
+        event.preventDefault();
+        apply(event);
+        sendJoystick(false);
+      });
+
+      pad.addEventListener("pointerup", finish);
+      pad.addEventListener("pointercancel", finish);
+      pad.addEventListener("lostpointercapture", finish);
+    }
+
+    window.addEventListener("pointerup", () => {
+      if (sticks.move && sticks.move.active) resetJoystick("move", true);
+      if (sticks.body && sticks.body.active) resetJoystick("body", true);
+      if (sticks.move) sticks.move.active = false;
+      if (sticks.body) sticks.body.active = false;
+    });
+
+    window.addEventListener("blur", () => stopJoystick());
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) stopJoystick();
+    });
+
+    bindJoystick("move", "moveJoy", "moveStick", (x, y) => {
+      joystickState.move_x = x;
+      joystickState.move_y = y;
+    });
+
+    bindJoystick("body", "bodyJoy", "bodyStick", (x, y) => {
+      joystickState.turn = x;
+      joystickState.body_z = y;
+    });
+
+    updateJoystickText();
+    status();
+  </script>
+</body>
+</html>
