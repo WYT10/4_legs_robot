@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Robot User Control</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: #0b1015;
+      color: #eef4f8;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      touch-action: manipulation;
+      user-select: none;
+    }
+    body {
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+    button {
+      min-height: 54px;
+      border: 0;
+      border-radius: 8px;
+      background: #4aa3ff;
+      color: #06101a;
+      font: inherit;
+      font-size: 17px;
+      font-weight: 850;
+    }
+    button.secondary {
+      background: #22303b;
+      color: #e8f0f6;
+      border: 1px solid #344653;
+    }
+    .app {
+      height: 100%;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      gap: 8px;
+      padding: 10px;
+    }
+    .topbar {
+      display: grid;
+      grid-template-columns: 1fr 96px 96px;
+      gap: 8px;
+      align-items: center;
+    }
+    .title {
+      min-width: 0;
+      color: #dce7ee;
+      font-weight: 850;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .layout {
+      min-height: 0;
+      display: grid;
+      grid-template-columns: minmax(210px, 1fr) minmax(280px, 1.35fr) minmax(210px, 1fr);
+      gap: 10px;
+    }
+    .panel {
+      min-height: 0;
+      display: grid;
+      gap: 8px;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid #2b3b49;
+      background: #151f28;
+    }
+    .control-panel {
+      grid-template-rows: auto 1fr;
+    }
+    .panel-title {
+      color: #c8d3dc;
+      font-weight: 850;
+      text-align: center;
+    }
+    .heading-grid {
+      min-height: 0;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, minmax(58px, 1fr));
+      gap: 8px;
+    }
+    .turn-grid {
+      align-content: center;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .turn-grid button {
+      min-height: min(24vh, 150px);
+      font-size: 24px;
+    }
+    .camera {
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+    }
+    .camera-box {
+      min-height: 0;
+      border-radius: 8px;
+      border: 1px solid #354756;
+      background: #081017;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      color: #8fa1af;
+      text-align: center;
+    }
+    .camera-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: none;
+      transform: rotate(180deg);
+    }
+    .imu {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .imu-card {
+      border-radius: 8px;
+      border: 1px solid #2f4150;
+      background: #101821;
+      padding: 7px;
+      color: #dce7ee;
+      font-size: 12px;
+      line-height: 1.35;
+      font-variant-numeric: tabular-nums;
+    }
+    .imu-card strong {
+      display: block;
+      margin-bottom: 3px;
+      color: #7fa7c9;
+    }
+    .log {
+      min-height: 42px;
+      max-height: 72px;
+      overflow: auto;
+      white-space: pre-wrap;
+      border-radius: 8px;
+      border: 1px solid #273845;
+      background: #080e14;
+      color: #b7c4cf;
+      padding: 8px;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+    @media (orientation: portrait) {
+      .app::before {
+        content: "Rotate phone to landscape.";
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        display: grid;
+        place-items: center;
+        background: #0b1015;
+        color: #eef4f8;
+        font-size: 22px;
+        font-weight: 850;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="title">Robot User Control</div>
+      <button class="secondary" onclick="reloadCamera()">Cam</button>
+      <button class="secondary" onclick="location.href='/debug'">Debug</button>
+    </header>
+
+    <section class="layout">
+      <div class="panel control-panel">
+        <div class="panel-title">Heading</div>
+        <div class="heading-grid">
+          <button class="secondary" onclick="moveHeading(-45)">-45</button>
+          <button onclick="moveHeading(0)">0</button>
+          <button class="secondary" onclick="moveHeading(45)">45</button>
+          <button class="secondary" onclick="moveHeading(-90)">-90</button>
+          <button class="secondary" onclick="stopLog()">STOP</button>
+          <button class="secondary" onclick="moveHeading(90)">90</button>
+          <button class="secondary" onclick="moveHeading(-135)">-135</button>
+          <button class="secondary" onclick="moveHeading(180)">180</button>
+          <button class="secondary" onclick="moveHeading(135)">135</button>
+        </div>
+      </div>
+
+      <div class="panel camera">
+        <div class="panel-title">Camera + IMU</div>
+        <div class="camera-box">
+          <img id="cameraFeed" alt="camera feed">
+          <div id="cameraPlaceholder">Camera stream not configured</div>
+        </div>
+        <div class="imu">
+          <div id="imuAccel" class="imu-card"><strong>ACC G</strong>not available</div>
+          <div id="imuGyro" class="imu-card"><strong>GYRO DPS</strong>not available</div>
+          <div id="imuTemp" class="imu-card"><strong>TEMP</strong>not available</div>
+          <div id="imuState" class="imu-card"><strong>IMU</strong>not available</div>
+        </div>
+      </div>
+
+      <div class="panel control-panel">
+        <div class="panel-title">Turn</div>
+        <div class="turn-grid">
+          <button class="secondary" onclick="turnRobot(-1)">LEFT</button>
+          <button onclick="turnRobot(1)">RIGHT</button>
+        </div>
+      </div>
+    </section>
+
+    <pre id="log" class="log">Ready</pre>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let cameraStreamUrl = "";
+    let requestInFlight = false;
+
+    function log(data) {
+      $("log").textContent = typeof data === "string" ? data : JSON.stringify(data, null, 2);
+    }
+
+    async function api(path, params) {
+      const query = new URLSearchParams(params || {}).toString();
+      const response = await fetch(path + (query ? "?" + query : ""));
+      const data = await response.json();
+      log(data);
+      if (!data.ok) throw new Error(data.error || "request failed");
+      return data;
+    }
+
+    async function sendDriveEvent(event, headingDeg, strideScale, turnScale) {
+      if (requestInFlight) return;
+      requestInFlight = true;
+      try {
+        await api("/api/drive_event", {
+          event: event,
+          heading_deg: headingDeg,
+          stride_scale: strideScale,
+          turn_scale: turnScale,
+          cycles: 1
+        });
+      } finally {
+        requestInFlight = false;
+      }
+    }
+
+    function moveHeading(headingDeg) {
+      sendDriveEvent("heading " + headingDeg, headingDeg, 1, 0);
+    }
+
+    function turnRobot(turnScale) {
+      sendDriveEvent(turnScale > 0 ? "turn right" : "turn left", 0, 0, turnScale);
+    }
+
+    function stopLog() {
+      log("idle");
+    }
+
+    function fmt(value, digits) {
+      return Number(value || 0).toFixed(digits);
+    }
+
+    function renderImu(imu) {
+      if (!imu || !imu.available) {
+        $("imuAccel").innerHTML = "<strong>ACC G</strong>not available";
+        $("imuGyro").innerHTML = "<strong>GYRO DPS</strong>not available";
+        $("imuTemp").innerHTML = "<strong>TEMP</strong>not available";
+        $("imuState").innerHTML = `<strong>IMU</strong>${imu && imu.error ? imu.error : "not available"}`;
+        return;
+      }
+
+      const accel = imu.accel_g || [0, 0, 0];
+      const gyro = imu.gyro_dps || [0, 0, 0];
+      $("imuAccel").innerHTML =
+        `<strong>ACC G</strong>X ${fmt(accel[0], 3)}<br>Y ${fmt(accel[1], 3)}<br>Z ${fmt(accel[2], 3)}`;
+      $("imuGyro").innerHTML =
+        `<strong>GYRO DPS</strong>X ${fmt(gyro[0], 2)}<br>Y ${fmt(gyro[1], 2)}<br>Z ${fmt(gyro[2], 2)}`;
+      $("imuTemp").innerHTML = `<strong>TEMP</strong>${fmt(imu.temp_c, 2)} C`;
+      $("imuState").innerHTML =
+        `<strong>IMU</strong>${imu.calibrated ? "calibrated" : "not calibrated"}<br>addr ${imu.address}`;
+    }
+
+    function streamUrlWithCacheBust(url) {
+      if (!url) return "";
+      const join = url.indexOf("?") >= 0 ? "&" : "?";
+      return url + join + "t=" + Date.now();
+    }
+
+    function reloadCamera() {
+      if (!cameraStreamUrl) {
+        log("Camera stream not configured");
+        return;
+      }
+      $("cameraFeed").style.display = "none";
+      $("cameraPlaceholder").style.display = "grid";
+      $("cameraPlaceholder").textContent = "Connecting camera...";
+      $("cameraFeed").src = streamUrlWithCacheBust(cameraStreamUrl);
+    }
+
+    async function status() {
+      const data = await api("/api/status");
+      if (data.camera_stream_url) {
+        cameraStreamUrl = data.camera_stream_url;
+        reloadCamera();
+      }
+      renderImu(data.imu);
+    }
+
+    function pollImu() {
+      fetch("/api/imu")
+        .then((response) => response.json())
+        .then((data) => renderImu(data.imu))
+        .catch(() => {});
+    }
+
+    $("cameraFeed").addEventListener("load", () => {
+      $("cameraFeed").style.display = "block";
+      $("cameraPlaceholder").style.display = "none";
+    });
+    $("cameraFeed").addEventListener("error", () => {
+      $("cameraFeed").style.display = "none";
+      $("cameraPlaceholder").style.display = "grid";
+      $("cameraPlaceholder").textContent = "Camera stream unavailable";
+    });
+
+    status();
+    setInterval(pollImu, 1000);
+  </script>
+</body>
+</html>

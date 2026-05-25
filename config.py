@@ -12,6 +12,18 @@ I2C_CONFIG = {
     "expected_pca_addresses": (0x40, 0x41),
 }
 
+IMU_CONFIG = {
+    "enabled": True,
+    "sda_pin": 20,
+    "scl_pin": 21,
+    "i2c_freq": 100000,
+    "address": 0x68,
+    "calibration_samples": 500,
+    "calibration_duration_ms": 1000,
+    "accel_signs": (-1, -1, 1),
+    "gyro_signs": (1, -1, 1),
+}
+
 BOOT_CENTER_CONFIG = {
     "pulse_us": 1500,
     "channel_count": 16,
@@ -27,6 +39,7 @@ STARTUP_CONFIG = {
     "stand_on_boot": True,
     "stand_xyz": (90, 0, -140),
     "center_delay_s": 1,
+    "imu_settle_s": 3,
 }
 
 
@@ -34,13 +47,20 @@ STARTUP_CONFIG = {
 
 WEB_CONFIG = {
     "enabled": True,
-    "auto_start": False,
+    "auto_start": True,
     "mode": "sta",
     "ssid": "ABCD",
     "password": "00000000",
     "host": "0.0.0.0",
     "port": 80,
-    "html_file": "mobile.html",
+    "user_html_file": "user.html",
+    "debug_html_file": "debug.html",
+    "camera_stream_url": "http://10.149.135.234/stream",
+}
+
+CONTROL_CONFIG = {
+    "stride_mm": 60,
+    "turn_stride_mm": 60,
 }
 
 
@@ -129,14 +149,14 @@ STAND_CONFIG = {
 # Gait ----------------------------------------------------------------------
 
 CRAWL_CONFIG = {
-    "stride_x": 10,
-    "stride_y": 0,
+    "stride_x": 50,
+    "body_z_range": 20,
     "swing_lift_z": 5,
     "support_press_z": 3,
     "swing_fraction": 0.25,
     "swing_lift_fraction": 0.35,
     "swing_drop_fraction": 0.35,
-    "swing_steps": 24,
+    "phase_entry_steps": 24,
     "phase_steps": 48,
     "step_delay_ms": 30,
     "settle_ms": 150,

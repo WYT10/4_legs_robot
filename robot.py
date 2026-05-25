@@ -5,6 +5,7 @@ from config import (
     CRAWL_CONFIG,
     DEFAULT_DEBUG_LEG,
     I2C_CONFIG,
+    IMU_CONFIG,
     INSTALLED_LEGS,
     LEG_CONFIGS,
     STAND_CONFIG,
@@ -13,6 +14,7 @@ from config import (
 )
 from gait import CrawlGait
 from i2c_bus import I2CBus
+from imu import MPU6050
 from ik_math import forward_kinematics, is_reachable, within_servo_limits
 from robot_motor import RobotLeg
 
@@ -22,6 +24,8 @@ class Robot:
         self.bus = None
         self.legs = {}
         self.gait = None
+        self.imu = None
+        self.imu_error = None
         self.selected_leg_name = DEFAULT_DEBUG_LEG
 
     def setup(self):
@@ -52,6 +56,14 @@ class Robot:
         if STARTUP_CONFIG["stand_on_boot"]:
             self.move_all_xyz(*STARTUP_CONFIG["stand_xyz"])
 
+        if IMU_CONFIG.get("enabled", False):
+            settle_s = STARTUP_CONFIG.get("imu_settle_s", 0)
+            if settle_s > 0:
+                print("Waiting", settle_s, "s before IMU calibration. Keep robot still.")
+                sleep(settle_s)
+
+        self.setup_imu()
+
         if WEB_CONFIG["enabled"] and WEB_CONFIG["auto_start"]:
             self.start_web()
 
@@ -69,6 +81,30 @@ class Robot:
     def print_i2c_status(self):
         print("I2C devices:", [hex(address) for address in self.bus.devices])
         print("PCA9685 boards:", [hex(board.address) for board in self.bus.boards])
+
+    def setup_imu(self):
+        if not IMU_CONFIG.get("enabled", False):
+            return
+
+        try:
+            self.imu = MPU6050(
+                sda_pin=IMU_CONFIG["sda_pin"],
+                scl_pin=IMU_CONFIG["scl_pin"],
+                i2c_freq=IMU_CONFIG["i2c_freq"],
+                address=IMU_CONFIG["address"],
+                accel_signs=IMU_CONFIG.get("accel_signs", (1, 1, 1)),
+                gyro_signs=IMU_CONFIG.get("gyro_signs", (1, 1, 1)),
+            )
+            print("MPU6050 detected at", hex(IMU_CONFIG["address"]))
+            self.imu.calibrate(
+                samples=IMU_CONFIG["calibration_samples"],
+                duration_ms=IMU_CONFIG["calibration_duration_ms"],
+            )
+            self.imu_error = None
+        except Exception as error:
+            self.imu = None
+            self.imu_error = str(error)
+            print("MPU6050 unavailable:", self.imu_error)
 
     def validate_config(self):
         used_channels = {}
@@ -222,38 +258,7 @@ class Robot:
         self.require_ready()
         self.gait.home_all()
 
-    def default_walk_delta(self):
-        return lambda name: self.gait.walk_delta(name, CRAWL_CONFIG["stride_x"], 0)
-
-    def crawl_swing(self, name=None):
-        self.require_ready()
-        self.gait.crawl_phase(name or self.selected_leg_name, self.default_walk_delta())
-
-    def crawl_step(self, name=None):
-        self.require_ready()
-        self.gait.crawl_phase(name or self.selected_leg_name, self.default_walk_delta())
-
-    def crawl_cycle(self, cycles=1):
-        self.require_ready()
-        self.gait.crawl_cycle(cycles)
-
-    def walk_cycle(self, cycles=1, stride_mm=10, heading_deg=0):
-        self.require_ready()
-        self.gait.walk_cycle(cycles=cycles, stride_mm=stride_mm, heading_deg=heading_deg)
-
-    def turn_cycle(self, cycles=1, turn_stride_mm=8):
-        self.require_ready()
-        self.gait.turn_cycle(cycles=cycles, turn_stride_mm=turn_stride_mm)
-
-    def phased_walk_cycle(self, cycles=1, stride_mm=10, heading_deg=0):
-        self.require_ready()
-        self.gait.phased_walk_cycle(cycles=cycles, stride_mm=stride_mm, heading_deg=heading_deg)
-
-    def phased_turn_cycle(self, cycles=1, turn_stride_mm=8):
-        self.require_ready()
-        self.gait.phased_turn_cycle(cycles=cycles, turn_stride_mm=turn_stride_mm)
-
-    def phased_move_cycle(self, cycles=1, stride_mm=5, heading_deg=0, turn_stride_mm=0):
+    def phased_move_cycle(self, cycles=1, stride_mm=50, heading_deg=0, turn_stride_mm=0):
         self.require_ready()
         self.gait.phased_move_cycle(
             cycles=cycles,
@@ -261,6 +266,28 @@ class Robot:
             heading_deg=heading_deg,
             turn_stride_mm=turn_stride_mm,
         )
+
+    def set_body_z_offset(self, offset):
+        self.require_ready()
+        self.gait.set_body_z_offset(offset)
+
+    def imu_status(self):
+        if self.imu is None:
+            return {
+                "available": False,
+                "error": self.imu_error,
+            }
+
+        try:
+            data = self.imu.read()
+            data["error"] = None
+            return data
+        except Exception as error:
+            self.imu_error = str(error)
+            return {
+                "available": False,
+                "error": self.imu_error,
+            }
 
     def status(self):
         print("ready:", self.ready())
